@@ -1,0 +1,9 @@
+name = "tankyu-navi-board"
+main = "src/worker.mjs"
+compatibility_date = "2026-11-01"
+[vars]
+ALLOWED_ORIGINS = "https://shotamoka.github.io"
+[[d1_databases]]
+binding = "DB"
+database_name = "tankyu-navi-board"
+database_id = "a73ec782-43ec-4c21-8063-89a0902a3c25"
