@@ -7,3 +7,5 @@ CREATE INDEX IF NOT EXISTS forum_replies_pending ON forum_replies(visibility,id 
 CREATE TABLE IF NOT EXISTS forum_reports(id TEXT PRIMARY KEY,target TEXT NOT NULL,target_id TEXT NOT NULL,reason TEXT NOT NULL,created_at TEXT NOT NULL,UNIQUE(target,target_id,reason));
 CREATE TABLE IF NOT EXISTS forum_rate(key TEXT PRIMARY KEY,day TEXT NOT NULL,n INTEGER NOT NULL);
 CREATE TRIGGER IF NOT EXISTS forum_reply_approved AFTER UPDATE OF visibility ON forum_replies WHEN OLD.visibility='pending' AND NEW.visibility='approved' BEGIN UPDATE forum_threads SET seq=max(seq,NEW.num),last_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=NEW.thread_id; END;
+
+CREATE TRIGGER IF NOT EXISTS forum_reply_insert_approved AFTER INSERT ON forum_replies WHEN NEW.visibility='approved' BEGIN UPDATE forum_threads SET seq=max(seq,NEW.num),last_at=NEW.created_at WHERE id=NEW.thread_id; END;
