@@ -1,0 +1,28 @@
+/* Integrated legacy layout; the PV and its styles are left untouched. */
+#n2{display:none!important}
+.un-stage[hidden],.un-row[hidden],.un-share:empty{display:none!important}
+.un-steps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px;margin:0 0 15px}
+.un-steps .btn{min-height:48px;padding:8px 5px;white-space:normal;line-height:1.25;font-size:13px}
+.un-card{margin:0 0 14px}.un-stage>.card,.un-stage>.work-fold{margin-bottom:14px}
+.un-row{display:flex;gap:9px;flex-wrap:wrap;align-items:center;margin-top:12px}
+.un-row .btn{white-space:normal;text-align:left}
+.un-field{display:flex;flex-direction:column;gap:6px;margin:12px 0;font-weight:600}
+.un-field :is(input,textarea,select){width:100%;box-sizing:border-box;min-width:0}
+.un-field textarea{min-height:98px;resize:vertical}
+.un-actions{display:flex;flex-wrap:wrap;gap:10px;justify-content:flex-end;padding:15px 0 22px}
+.un-share{border:1px solid var(--line,#97b6a6);background:var(--soft,transparent);border-radius:14px;padding:15px;margin-top:14px}
+.un-share strong{display:block}.un-share p{margin:7px 0}
+.un-summary-item{border-bottom:1px solid var(--line,#aab8b2);padding:12px 0}
+.un-summary-item h3{font-size:15px;margin:0 0 6px}
+.un-pre{white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;max-width:100%;margin:0}
+.un-consult{margin:12px 0}.un-preview{margin:8px 0}.un-preview pre{max-height:220px;overflow:auto;font:inherit;font-size:13px}
+.un-note-actions{border-top:1px solid var(--line,#b4c0b7);padding-top:8px}
+.un-dialog{width:min(620px,calc(100% - 24px));max-height:90vh;box-sizing:border-box;overflow:auto;padding:20px;border:1px solid var(--line,#849b90);border-radius:18px;background:var(--card,#fffef9);color:var(--ink,#263e35);box-shadow:0 10px 40px #0003}
+html[data-site-theme=dark] .un-dialog{background:#202930;color:#eef6f1}
+.un-dialog::backdrop{background:#101c1866}.un-note-picker{max-height:270px;overflow:auto}
+.un-check{display:flex;gap:10px;align-items:center;padding:7px 0;font-weight:400}
+.un-check input[type=checkbox]{width:20px;height:20px;flex:0 0 auto}
+.un-form{display:grid;gap:4px}.un-form .un-field{margin:4px 0}
+#home .un-card select{width:100%;margin:6px 0}
+@media(max-width:640px){.un-steps{grid-template-columns:repeat(3,minmax(0,1fr))}.un-steps .btn{font-size:12px;min-height:42px}.un-row .btn{flex:1 1 auto}.un-actions{justify-content:stretch}.un-actions .btn{flex:1}.bottomnav button{font-size:10px;padding-inline:0}.bottomnav button span{font-size:10px;white-space:normal;line-height:1.1}}
+@media print{body.un-print *{visibility:hidden!important}body.un-print .un-summary,body.un-print .un-summary *{visibility:visible!important}body.un-print .un-summary{position:absolute!important;top:0;left:0;width:100%;background:white!important;color:#111!important}body.un-print .un-summary .un-row,body.un-print .un-summary .un-row *,body.un-print .un-summary .un-share,body.un-print .un-summary .un-share *{display:none!important}body.un-print .un-summary-item{break-inside:avoid}}
