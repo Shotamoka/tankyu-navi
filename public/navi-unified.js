@@ -492,7 +492,120 @@ exportButton.className='btn primary';laterButton.className='btn pale';
 warningTitle.className='';warningCopy.className='';
 warning.append(warningTitle,warningCopy,row(exportButton,laterButton));
 paintWarning();
-file.addEventListener('change',async()=>{try{const f=file.files[0];if(!f||f.size>10000000)throw Error();let b=JSON.parse(await f.text());if(!b||typeof b!=='object')throw Error();if(b.format==='tankyu-wizard-v3'&&b.wizard&&b.legacy){const x=clone(b.legacy),w=b.wizard;x.research={stage:w.done?4:Math.max(0,Math.min(4,[0,0,1,2,2,3,4][Number(w.step)||0]??0)),legacyWizard:clone(w)};for(const k of fields)x.research[k]=text(w[k]);for(const k of ['topic','purpose','known'])if(typeof w[k]==='string')x.project[k]=w[k];if(w.done)x.done=Array(5).fill(true);b={format:'tankyu-navi-renewal-v1',active:x,state:{activeId:'restored-'+Date.now(),archives:[],dismissed:{}},draft:null}}const single=b.format==='tankyu-navi-project-v1';if(!single&&b.format!=='tankyu-navi-renewal-v1'||!b.active?.project||!Array.isArray(b.active.notes)||!Array.isArray(b.active.done)||!Array.isArray(b.state?.archives))throw Error();const valid=x=>x&&['topic','purpose','known','unknown'].every(k=>typeof x.project?.[k]==='string')&&Array.isArray(x.notes)&&x.notes.every(n=>n&&typeof n.title==='string'&&(!n.url||typeof n.url==='string'&&/^https?:\/\/[^\s]+$/i.test(n.url)))&&Array.isArray(x.done)&&Array.isArray(x.tasks)&&x.tasks.every(t=>t&&typeof t.text==='string')&&Array.isArray(x.checks);if(![5,8].includes(b.active.done.length)||b.active.done.some(f=>typeof f!=='boolean')||!valid(b.active)||b.state.archives.some(p=>!p.id||!valid(p.data)))throw Error();if(single){if(!confirm('この探究を別のプロジェクトとして追加しますか？'))return;const p={id:'import-'+Date.now(),name:b.active.project.topic||'名称未設定',data:b.active,draft:b.draft};state.archives.push(p);if(!persist(true)){state.archives.pop();throw Error()}refreshProjects();if(confirm('追加しました。この探究を開きますか？'))switchProject(p.id);else B.setPage('home');return}if(!confirm('全プロジェクトをファイルの内容に置き換えます。復元しますか？'))return;const oldData=clone(d()),oldState=clone(state);if(!write(ownKey,b.state)||!write('tankyuNavi',b.active)){write(ownKey,oldState);write('tankyuNavi',oldData);throw Error()}if(b.draft)write('tankyuNaviNoteDraft',b.draft);else localStorage.removeItem('tankyuNaviNoteDraft');try{sessionStorage.setItem('flowRestored','yes')}catch{}location.reload()}catch{alert('バックアップを読み込めませんでした。')}finally{file.value=''}});
+// All backup entry points accept the same formats and validate before saving.
+const backupObject=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
+function backupError(ja,en,ko,zh,tw){return new Error(word(ja,en,ko,zh,tw))}
+function invalidBackup(){return backupError('探究ナビのバックアップ形式を確認できません。','This is not a supported Tankyu Navi backup.','지원하는 탐구 나비 백업 형식이 아닙니다.','无法识别探究导航备份格式。','無法辨識探究導航備份格式。')}
+function normalizeBackupProject(source){
+ if(!backupObject(source)||!backupObject(source.project)||!Array.isArray(source.notes)||!Array.isArray(source.done)||![5,8].includes(source.done.length)||source.done.some(v=>typeof v!=='boolean'))throw invalidBackup();
+ const x=clone(source);
+ for(const k of ['topic','purpose','known','unknown']){
+  if(x.project[k]==null)x.project[k]='';
+  if(typeof x.project[k]!=='string')throw invalidBackup();
+ }
+ const note=n=>{
+  if(!backupObject(n)||typeof n.title!=='string')throw invalidBackup();
+  if(n.url==null)n.url='';
+  if(typeof n.url!=='string'||(n.url&&!/^https?:\/\/[^\s]+$/i.test(n.url)))throw invalidBackup();
+  n.found=text(n.found)||text(n.findings);n.question=text(n.question)||text(n.questions);
+  return n;
+ };
+ x.notes=x.notes.map(note);
+ for(const k of ['tasks','checks','contactRecords']){
+  if(x[k]==null)x[k]=[];
+  if(!Array.isArray(x[k]))throw invalidBackup();
+ }
+ if(x.tasks.some(t=>!backupObject(t)||typeof t.text!=='string'))throw invalidBackup();
+ for(const k of ['letter','advice']){
+  if(x[k]==null)x[k]={};
+  if(!backupObject(x[k]))throw invalidBackup();
+ }
+ if(x.research==null)x.research={stage:0};
+ if(!backupObject(x.research))throw invalidBackup();
+ if(x.research.trash!=null){
+  if(!Array.isArray(x.research.trash))throw invalidBackup();
+  x.research.trash=x.research.trash.map(note);
+ }
+ if(x.research.noteMeta!=null&&!backupObject(x.research.noteMeta))throw invalidBackup();
+ return x;
+}
+function normalizeBackup(raw){
+ if(!backupObject(raw))throw invalidBackup();
+ let b=raw;
+ if(b.format==='tankyu-wizard-v3'){
+  if(!backupObject(b.wizard)||!backupObject(b.legacy))throw invalidBackup();
+  const x=clone(b.legacy),w=b.wizard;
+  if(!backupObject(x.project))throw invalidBackup();
+  x.research={stage:w.done?4:[0,0,1,2,2,3,4][Number(w.step)||0]??0,legacyWizard:clone(w)};
+  for(const k of fields)x.research[k]=text(w[k]);
+  for(const k of ['topic','purpose','known'])if(typeof w[k]==='string')x.project[k]=w[k];
+  const map={recipient:'org',department:'dept',sender:'sender',contactPoint:'contact',requestMode:'mode',replyDeadline:'deadline',burden:'duration',questions:'questions',rawQuestions:'questions',mutualBenefit:'benefit',impactPlan:'impact'};
+  x.letter=backupObject(x.letter)?x.letter:{};
+  for(const [k,v] of Object.entries(map))if(!x.letter[k]&&text(w[v]))x.letter[k]=w[v];
+  if(w.done===true)x.done=Array(5).fill(true);
+  b={format:'tankyu-navi-project-v1',active:x,state:{activeId:'legacy',archives:[],dismissed:{}},draft:null};
+ }else if(!b.format&&backupObject(b.project)&&Array.isArray(b.done)&&Array.isArray(b.notes)){
+  // v5.1 and older used a bare project object, without a format wrapper.
+  b={format:'tankyu-navi-project-v1',active:b,state:{activeId:'legacy',archives:[],dismissed:{}},draft:null};
+ }
+ if(!['tankyu-navi-renewal-v1','tankyu-navi-project-v1'].includes(b.format))throw invalidBackup();
+ const single=b.format==='tankyu-navi-project-v1';
+ if(!backupObject(b.state)||!Array.isArray(b.state.archives))throw invalidBackup();
+ const active=normalizeBackupProject(b.active), nextState=clone(b.state);
+ const ids=new Set([nextState.activeId]);
+ if(typeof nextState.activeId!=='string'||!nextState.activeId.trim())throw invalidBackup();
+ if(single&&nextState.archives.length)throw invalidBackup();
+ if(!backupObject(nextState.dismissed))nextState.dismissed={};
+ if(b.draft!=null&&!backupObject(b.draft))throw invalidBackup();
+ nextState.archives=nextState.archives.map(p=>{
+  if(!backupObject(p)||typeof p.id!=='string'||!p.id.trim()||ids.has(p.id)||(p.draft!=null&&!backupObject(p.draft)))throw invalidBackup();
+  ids.add(p.id);
+  return {...p,data:normalizeBackupProject(p.data)};
+ });
+ return {single,active,state:nextState,draft:b.draft??null};
+}
+function commitRestoredBackup(nextState,active,draft){
+ const keys=[ownKey,'tankyuNavi','tankyuNaviNoteDraft'];
+ const values=[JSON.stringify(nextState),JSON.stringify(active),draft==null?null:JSON.stringify(draft)];
+ const previous=keys.map(k=>localStorage.getItem(k));
+ const changed=[];
+ try{
+  for(let i=0;i<keys.length;i++){
+   if(previous[i]===values[i])continue;
+   if(values[i]===null)localStorage.removeItem(keys[i]);else localStorage.setItem(keys[i],values[i]);
+   changed.push(i);
+  }
+ }catch{
+  for(const i of changed.reverse())try{
+   if(previous[i]===null)localStorage.removeItem(keys[i]);else localStorage.setItem(keys[i],previous[i]);
+  }catch(e){console.warn('Backup restore rollback failed',e)}
+  throw backupError('端末に保存できません。ブラウザの空き容量や保存設定を確認してください。バックアップファイルは残しておいてください。','Unable to save to this browser. Check available storage and settings. Keep the backup file.','브라우저에 저장할 수 없습니다. 저장 공간과 설정을 확인하세요.','无法保存到浏览器。请检查存储空间和设置。请保留备份文件。','無法儲存到瀏覽器。請檢查儲存空間和設定。請保留備份檔案。');
+ }
+ try{sessionStorage.setItem('flowRestored','yes')}catch{}
+ location.reload();
+}
+async function restoreBackup(f){
+ if(!f)return;
+ try{
+  if(f.size>10000000)throw backupError('ファイルが10MBを超えています。','The file is larger than 10 MB.','파일이 10MB를 초과합니다.','文件超过10MB。','檔案超過10MB。');
+  let raw;
+  try{raw=JSON.parse((await f.text()).replace(/^\uFEFF/,''))}
+  catch{throw backupError('JSONファイルを読み取れません。探究ナビから保存したファイルか確認してください。','Could not read JSON. Choose a backup saved by Tankyu Navi.','JSON 파일을 읽을 수 없습니다. 탐구 나비에서 저장한 파일을 선택하세요.','无法读取JSON。请选择探究导航保存的备份。','無法讀取JSON。請選擇探究導航儲存的備份。')}
+  const b=normalizeBackup(raw);
+  if(b.single){
+   if(!confirm(word('この記録を別の探究として復元します。現在の記録も残ります。復元して開きますか？','Restore and open this as a separate project? Your current work will be kept.','새 프로젝트로 복원할까요? 현재 기록도 보존됩니다.','作为新项目恢复并打开？当前记录将保留。','作為新專案還原並開啟？目前紀錄將保留。')))return;
+   let id='import-'+Date.now();
+   while(id===state.activeId||state.archives.some(p=>p.id===id))id+='-';
+   const nextState={...state,activeId:id,archives:[...state.archives,snapshot()]};
+   commitRestoredBackup(nextState,b.active,b.draft);
+  }else{
+   if(!confirm(word('全プロジェクトをファイルの内容に置き換えます。復元しますか？','Replace all projects with this backup?','모든 프로젝트를 백업 내용으로 바꿀까요?','用备份替换全部项目？','以備份取代全部專案？')))return;
+   commitRestoredBackup(b.state,b.active,b.draft);
+  }
+ }catch(e){alert(e?.message||word('バックアップを読み込めませんでした。','Could not restore the backup.','백업을 복원할 수 없습니다.','无法恢复备份。','無法還原備份。'))}
+}
+file.addEventListener('change',async()=>{try{await restoreBackup(file.files?.[0])}finally{file.value=''}});
+
 // A single user-initiated helper. Looking at advice is read-only.
 const helper=$('navHelp'), box=$('navAnswer'), showWhere=$('navWhere'), closeHelp=$('navClose');
 const liveLabel=$('navContext'), liveTitle=$('navTask'),liveCopy=$('navText');
@@ -677,7 +790,7 @@ question.addEventListener('input',renderHint);
 $('languageSelect').addEventListener('change',renderHint);
 renderHint();
 
-window.TankyuRenewal={beforePage,refreshGuide,guideAction,savedNote,changeStep,exportBackup,legacySaved,paintWarning,openStage,aiContext,redact:publicText,onPage(id){resetHelp();if(id==='project')updateStage();if(id==='home'){syncRoute();refreshProjects();homeGuide()}if(id==='advice'||id==='check')refreshGuide();if(id==='notes')noteGuide();if(id==='advice'){updateAI();renderHint()}if(id==='notes')addTools();if(id==='check'){prepShortcut.hidden=nextStep()!==3;prepShortcut.textContent='← '+tr(stageNames[3])+'に戻る';letterSharePrompt();prepReturn.textContent=tr(stageNames[3])+'に戻る →'}},onRestore(){lastMethod=ensure().method;syncFields();updateStage();refreshProjects()},sync(){syncFields();updateStage();refreshProjects()}};
+window.TankyuRenewal={restoreBackup,beforePage,refreshGuide,guideAction,savedNote,changeStep,exportBackup,legacySaved,paintWarning,openStage,aiContext,redact:publicText,onPage(id){resetHelp();if(id==='project')updateStage();if(id==='home'){syncRoute();refreshProjects();homeGuide()}if(id==='advice'||id==='check')refreshGuide();if(id==='notes')noteGuide();if(id==='advice'){updateAI();renderHint()}if(id==='notes')addTools();if(id==='check'){prepShortcut.hidden=nextStep()!==3;prepShortcut.textContent='← '+tr(stageNames[3])+'に戻る';letterSharePrompt();prepReturn.textContent=tr(stageNames[3])+'に戻る →'}},onRestore(){lastMethod=ensure().method;syncFields();updateStage();refreshProjects()},sync(){syncFields();updateStage();refreshProjects()}};
 try{const mark=JSON.parse(sessionStorage.getItem('tankyuNaviShareDone_v2')||'null');if(mark?.marker){state.dismissed[mark.marker]=true;metaSaved=false;sessionStorage.removeItem('tankyuNaviShareDone_v2')}}catch{}
 try{const note=JSON.parse(sessionStorage.getItem('tankyuNaviBoardNote_v2')||'null');if(note&&text(note.title)){d().notes.unshift({id:Date.now().toString(36),title:text(note.title).slice(0,150),found:text(note.body).slice(0,3500),question:'',url:text(note.url).slice(0,1000),date:new Date().toLocaleDateString()});sessionStorage.removeItem('tankyuNaviBoardNote_v2');B.setPage('notes')}}catch{}
 persist();hydrate();syncFields();updateStage();refreshProjects();addTools();updateAI();refreshGuide();
