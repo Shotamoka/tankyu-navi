@@ -611,6 +611,109 @@ const helper=$('navHelp'), box=$('navAnswer'), showWhere=$('navWhere'), closeHel
 const liveLabel=$('navContext'), liveTitle=$('navTask'),liveCopy=$('navText');
 const langs=['ja','en','ko','zh-CN','zh-TW'];
 const word=(...v)=>v[langs.indexOf($('languageSelect').value)]||v[0];
+// Data reset applies only to this browser's Tankyu Navi data.
+const resetTranslations={
+ 'データのリセット':['Reset data','데이터 초기화','重置数据','重設資料'],
+ '現在の探究を削除':['Delete current project','현재 탐구 삭제','删除当前探究','刪除目前探究'],
+ '現在の探究の記録と書きかけのノートを削除します。他の探究や設定は残ります。':['Delete the current project and its draft notes. Other projects and settings remain.','현재 탐구와 작성 중인 노트를 삭제합니다. 다른 탐구와 설정은 유지됩니다.','删除当前探究及草稿，保留其他探究与设置。','刪除目前探究及草稿，保留其他探究與設定。'],
+ 'すべてリセット':['Reset everything','모두 초기화','重置全部','重設全部'],
+ '全プロジェクト、書きかけのノート、表示設定、案内履歴、掲示板の端末内設定を初期化します。':['Reset all projects, drafts, display settings, guide history and local community settings.','모든 탐구, 초안, 표시 설정, 안내 기록 및 기기 내 게시판 설정을 초기화합니다.','重置全部项目、草稿、显示设置、指南记录及本地论坛设置。','重設全部專案、草稿、顯示設定、指南紀錄及本機論壇設定。'],
+ '公開済みの掲示板投稿や他のサイトのデータ、文字PVの安全設定は削除しません。':['Published community posts, other sites and text-PV safety preferences stay intact.','게시판 게시물, 다른 사이트 데이터 및 문자 PV 안전 설정은 삭제하지 않습니다.','不会删除已发布的帖子、其他网站的数据及文字PV安全设置。','不會刪除已發布的貼文、其他網站的資料及文字PV安全設定。']
+};
+Object.assign(translations,resetTranslations);
+const resetCard=card('データのリセット');resetCard.id='flowResetCard';
+function addResetOption(title,description,mode){
+ const part=el('section','reset-option');
+ part.append(local(el('h3','',tr(title)),title),local(el('p','hint',tr(description)),description));
+ const button=btn(title,()=>openReset(mode,button),'danger');
+ button.id=mode==='current'?'flowResetCurrent':'flowResetAll';
+ part.append(button);resetCard.append(part);
+}
+addResetOption('現在の探究を削除','現在の探究の記録と書きかけのノートを削除します。他の探究や設定は残ります。','current');
+addResetOption('すべてリセット','全プロジェクト、書きかけのノート、表示設定、案内履歴、掲示板の端末内設定を初期化します。','all');
+resetCard.append(local(el('p','hint',tr('公開済みの掲示板投稿や他のサイトのデータ、文字PVの安全設定は削除しません。')),'公開済みの掲示板投稿や他のサイトのデータ、文字PVの安全設定は削除しません。'));
+dataPanel.append(resetCard);
+const resetDialog=el('dialog','un-dialog reset-dialog');
+resetDialog.id='flowResetDialog';resetDialog.setAttribute('aria-labelledby','flowResetTitle');resetDialog.setAttribute('aria-describedby','flowResetDescription');
+const resetCount=el('p','reset-count'),resetTitle=el('h2','title'),resetDescription=el('p','reset-description'),resetWarning=el('p','hint reset-warning');
+resetTitle.id='flowResetTitle';resetDescription.id='flowResetDescription';
+const resetCancel=btn('キャンセル',()=>resetDialog.close(),'pale'),resetContinue=btn('次へ',advanceReset,'danger');
+resetCancel.id='flowResetCancel';resetContinue.id='flowResetContinue';
+resetCancel.removeAttribute('data-un-tr');resetContinue.removeAttribute('data-un-tr');
+resetDialog.append(resetCount,resetTitle,resetDescription,resetWarning,row(resetCancel,resetContinue));document.body.append(resetDialog);
+let resetMode=null,resetStep=0,resetTrigger=null,resetTarget=null,resetBusy=false;
+function openReset(mode,trigger){
+ if(resetDialog.open||resetBusy)return;
+ resetMode=mode;resetStep=1;resetTrigger=trigger;resetTarget=state.activeId;
+ paintReset();resetDialog.showModal();resetCancel.focus();
+}
+function paintReset(){
+ const all=resetMode==='all',last=resetStep===2;
+ resetCount.textContent=word('確認 '+resetStep+' / 2','Confirmation '+resetStep+' / 2','확인 '+resetStep+' / 2','确认 '+resetStep+' / 2','確認 '+resetStep+' / 2');
+ resetTitle.textContent=last?word('最終確認','Final confirmation','최종 확인','最后确认','最後確認'):tr(all?'すべてリセット':'現在の探究を削除');
+ resetDescription.textContent=all?word('この端末の全プロジェクト（'+(state.archives.length+1)+'件）と設定を初期化します。','Reset all '+(state.archives.length+1)+' projects and local settings.','이 기기의 모든 탐구 및 설정을 초기화합니다.','重置此设备上的全部项目与设置。','重設此裝置上的全部專案與設定。'):word('「'+(d().project.topic||'名称未設定')+'」を削除します。他の探究は残ります。','Delete “'+(d().project.topic||'Untitled')+'”. Other projects remain.','현재 탐구만 삭제합니다.','仅删除当前探究。','僅刪除目前探究。');
+ resetWarning.textContent=last?word('この操作は取り消せません。保存したバックアップがある場合のみ復元できます。','This cannot be undone without a backup.','백업 없이는 되돌릴 수 없습니다.','没有备份则无法撤销。','沒有備份則無法復原。'):word('必要な記録は先にバックアップしてください。ほかに開いている探究ナビのタブも閉じてください。','Back up anything you need and close other Tankyu Navi tabs first.','필요한 내용을 백업하고 다른 탐구 나비 탭을 닫으세요.','请先备份并关闭其他探究导航标签页。','請先備份並關閉其他探究導航分頁。');
+ resetCancel.textContent=word('キャンセル','Cancel','취소','取消','取消');
+ resetContinue.textContent=last?word(all?'すべて初期化する':'削除する',all?'Reset all data':'Delete project','삭제','确认删除','確認刪除'):word('次へ','Continue','다음','下一步','下一步');
+}
+resetDialog.addEventListener('close',()=>{resetMode=null;resetStep=0;resetTarget=null;resetBusy=false;resetContinue.disabled=false;resetTrigger?.focus({preventScroll:true});resetTrigger=null});
+function resetStorage(changes){
+ // Capture original values before the first mutation; reverse completed writes on error.
+ const previous=changes.map(([storage,k])=>storage.getItem(k)),applied=[];
+ try{
+  changes.forEach(([storage,k,v],i)=>{
+   if(v===previous[i])return;
+   if(v===null)storage.removeItem(k);else storage.setItem(k,v);
+   applied.push(i);
+  });
+ }catch(e){
+  for(const i of applied.reverse())try{
+   const [storage,k]=changes[i],v=previous[i];if(v===null)storage.removeItem(k);else storage.setItem(k,v);
+  }catch(err){console.warn('Reset rollback failed',err)}
+  throw e;
+ }
+}
+const blankProject=()=>({project:{topic:'',purpose:'',known:'',unknown:''},done:Array(8).fill(false),notes:[],checks:Array(10).fill(false),tasks:[],letter:{},advice:{text:'',savedAt:'',signature:''},contactRecords:[],research:{stage:0}});
+const resetKey=k=>/^(tankyuNavi|tankyu_navi_|tankyu-navi-|tankyuForumHandle_|tankyuBoardBookmarks_)/.test(k)||['flowRestored','flowResetDone'].includes(k);
+function clearSiteRecords(){
+ const changes=[];
+ for(const storage of [localStorage,sessionStorage]){
+  if(typeof storage.length!=='number'||typeof storage.key!=='function')throw Error('Storage unavailable');
+  for(let i=0;i<storage.length;i++){const k=storage.key(i);if(k&&resetKey(k))changes.push([storage,k,null])}
+ }
+ resetStorage(changes);
+}
+function deleteCurrentProject(){
+ const archives=state.archives.slice(),next=archives.pop();
+ let id=next?.id??'reset-'+Date.now();while(!next&&(id===state.activeId||archives.some(p=>p.id===id)))id+='-';
+ const active=next?.data??blankProject(),draft=next?.draft??null;
+ const dismissed=Object.fromEntries(Object.entries(state.dismissed).filter(([k])=>!k.startsWith(state.activeId+'|')));
+ const nextState={...state,activeId:id,archives,dismissed};
+ const changes=[[localStorage,ownKey,JSON.stringify(nextState)],[localStorage,'tankyuNavi',JSON.stringify(active)],[localStorage,'tankyuNaviNoteDraft',draft==null?null:JSON.stringify(draft)]];
+ // Remove the deleted original project's legacy source so it cannot be resurrected on reload.
+ if(state.activeId==='initial')changes.push([localStorage,key,null]);
+ for(const k of [shareKey,'tankyuNaviShareDone_v2','tankyuNaviBoardSearch_v2','tankyuNaviBoardNote_v2','flowRestored'])changes.push([sessionStorage,k,null]);
+ resetStorage(changes);
+}
+function advanceReset(event){
+ if(event?.detail>1)return;
+ if(resetBusy||!resetDialog.open||!resetMode)return;
+ if(resetStep===1){resetStep=2;paintReset();resetCancel.focus();return}
+ if(resetStep!==2||resetTarget!==state.activeId){resetDialog.close();return}
+ resetBusy=true;resetContinue.disabled=true;
+ try{
+  if(resetMode==='all')clearSiteRecords();else deleteCurrentProject();
+ }catch(e){
+  resetBusy=false;resetContinue.disabled=false;
+  resetWarning.textContent=word('初期化できませんでした。保存設定を確認し、先にバックアップしてください。','Reset failed. Check storage settings and keep a backup.','초기화 실패. 저장 설정과 백업을 확인하세요.','重置失败，请检查存储设置并备份。','重設失敗，請檢查儲存設定並備份。');
+  return;
+ }
+ try{sessionStorage.setItem('flowResetDone',resetMode)}catch{}
+ if(resetMode==='all'&&(location.search||location.hash))location.replace(location.pathname);else location.reload();
+}
+$('languageSelect').addEventListener('change',()=>{if(resetDialog.open)paintReset()});
+try{const completedReset=sessionStorage.getItem('flowResetDone');if(completedReset){sessionStorage.removeItem('flowResetDone');B.notify(word(completedReset==='all'?'サイトデータを初期化しました。':'現在の探究を削除しました。','Data reset completed.','초기화 완료.','重置完成。','重設完成。'))}}catch{}
+
 const currentPage=()=>document.querySelector('.panel.active')?.id;
 const mask=el('div','flow-spot');mask.hidden=true;mask.setAttribute('aria-hidden','true');document.body.append(mask);
 let timer=0,raf=0,highlighted=null;
